@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-shell:
+    name: Lint Bash (ShellCheck)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run ShellCheck
+        uses: ludeeus/action-shellcheck@master
+        with:
+          scandir: "."
+          severity: warning
+
+  test-unix:
+    name: Test Installer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Make installer executable
+        run: chmod +x install.sh
+
+      - name: Execute installer in isolated environment
+        run: |
+          TEST_DIR=$(mktemp -d)
+          HOME="${TEST_DIR}" ./install.sh
+          
+          # Assert core directories and files were provisioned
+          test -d "${TEST_DIR}/.agents"
+          test -d "${TEST_DIR}/.gemini/antigravity-cli/mcp"
+          test -d "${TEST_DIR}/.gemini/config/plugins"
+          test -f "${TEST_DIR}/AGENTS.md"
+          test -f "${TEST_DIR}/GEMINI.md"
+          
+          rm -rf "${TEST_DIR}"
+          echo "Installation verified successfully on ${{ matrix.os }}."
+
+  lint-powershell:
+    name: Lint PowerShell (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate install.ps1 syntax
+        shell: pwsh
+        run: |
+          $errors = $null
+          $tokens = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+              "install.ps1",
+              [ref]$tokens,
+              [ref]$errors
+          )
+          if ($errors) {
+              Write-Error "PowerShell parse errors detected: $errors"
+              exit 1
+          } else {
+              Write-Host "install.ps1 syntax is valid."
+          }
